@@ -349,6 +349,11 @@ fun Home() {
                 fontSize = 12.sp,
                 color = Color(0xFFB0B8C8)
             )
+            Text(
+                "目前狀態：" + GlStatus.text,
+                fontSize = 12.sp,
+                color = Color(0xFF7FE08A)
+            )
         }
 
         Card {

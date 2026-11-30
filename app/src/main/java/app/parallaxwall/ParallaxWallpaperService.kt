@@ -78,6 +78,7 @@ open class ParallaxWallpaperService : WallpaperService() {
         // 影片走 OpenGL（才能疊時鐘）；GL 初始化失敗就退回 MediaPlayer 直出（無時鐘）
         private var glv: GlVideo? = null
         private var glFailed = false
+        private var glRetry = 0
 
         // 鎖定畫面時鐘
         private val kg = svc.getSystemService(Context.KEYGUARD_SERVICE) as KeyguardManager
@@ -416,15 +417,28 @@ open class ParallaxWallpaperService : WallpaperService() {
                 surfaceHolder.surface, surfW, surfH, animFx, animFy,
                 onReady = { s ->
                     main.post {
-                        if (!destroyed && gen == generation && glv != null) attachPlayer(file, s)
+                        if (!destroyed && gen == generation && glv != null) {
+                            glRetry = 0
+                            GlStatus.text = "影片以 OpenGL 渲染（可顯示時鐘）"
+                            attachPlayer(file, s)
+                        }
                     }
                 },
-                onFail = {
+                onFail = { why ->
                     main.post {
                         if (!destroyed && gen == generation) {
-                            glFailed = true
                             releaseVideo()
-                            startVideoDirect(file)
+                            if (glRetry < 2) {
+                                // 可能是暫時性的（舊 GL 還沒釋放），稍後再試
+                                glRetry++
+                                main.postDelayed({
+                                    if (!destroyed && gen == generation) startVideo(file)
+                                }, 400)
+                            } else {
+                                glFailed = true
+                                GlStatus.text = "影片以直出模式播放（無法顯示時鐘）：$why"
+                                startVideoDirect(file)
+                            }
                         }
                     }
                 }
@@ -752,6 +766,10 @@ open class ParallaxWallpaperService : WallpaperService() {
 }
 
 /** 記住各影片上次播放到的位置（行程內有效），供「接續播放」在畫面重建後使用。 */
+object GlStatus {
+    @Volatile var text: String = "尚未播放影片"
+}
+
 private object VideoPos {
     val map = java.util.concurrent.ConcurrentHashMap<String, Int>()
 }

@@ -33,7 +33,7 @@ class GlVideo(
     private val focusX: Float,
     private val focusY: Float,
     private val onReady: (Surface) -> Unit,
-    private val onFail: () -> Unit,
+    private val onFail: (String) -> Unit,
 ) {
     private val thread = HandlerThread("glvideo").also { it.start() }
     private val h = Handler(thread.looper)
@@ -80,7 +80,7 @@ class GlVideo(
                 onReady(videoSurface!!)
             } catch (e: Throwable) {
                 cleanup()
-                onFail()
+                onFail("${e.javaClass.simpleName}: ${e.message}")
             }
         }
     }
@@ -114,6 +114,13 @@ class GlVideo(
         h.post {
             cleanup()
             thread.quitSafely()
+        }
+        // 等舊的 GL 收尾完成：同一個 Surface 上若舊 EGL 還沒釋放，新引擎建立 EGL surface 會失敗
+        if (Thread.currentThread() !== thread) {
+            try {
+                thread.join(800)
+            } catch (_: InterruptedException) {
+            }
         }
     }
 

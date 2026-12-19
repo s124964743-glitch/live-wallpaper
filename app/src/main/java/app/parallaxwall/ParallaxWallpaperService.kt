@@ -97,6 +97,7 @@ open class ParallaxWallpaperService : WallpaperService() {
             }
         }
         private var animFx = 0.5f
+        private var animRot = 0
         private var animFy = 0.5f
 
         // 感測器
@@ -343,6 +344,7 @@ open class ParallaxWallpaperService : WallpaperService() {
                 return
             }
             animFx = cur.fx
+            animRot = cur.rot
             animFy = cur.fy
             val file = store.fileOf(cur)
             if (!file.exists()) {
@@ -360,6 +362,7 @@ open class ParallaxWallpaperService : WallpaperService() {
             val ext = cur.ext
             val fx = cur.fx
             val fy = cur.fy
+            val rot = cur.rot
             try {
                 exec.execute {
                     try {
@@ -385,7 +388,7 @@ open class ParallaxWallpaperService : WallpaperService() {
                                 }
                             }
                         } else {
-                            val sd = Scene.build(file, w, h, fx, fy)
+                            val sd = Scene.build(file, w, h, fx, fy, rot)
                             main.post {
                                 if (!destroyed && gen == generation) {
                                     scene = sd
@@ -414,7 +417,7 @@ open class ParallaxWallpaperService : WallpaperService() {
             }
             val gen = generation
             val g = GlVideo(
-                surfaceHolder.surface, surfW, surfH, animFx, animFy,
+                surfaceHolder.surface, surfW, surfH, animFx, animFy, animRot,
                 onReady = { s ->
                     main.post {
                         if (!destroyed && gen == generation && glv != null) {
@@ -737,15 +740,29 @@ open class ParallaxWallpaperService : WallpaperService() {
             val m = Scene.MARGIN
             val rw = w * (1f + 2f * m)
             val rh = h * (1f + 2f * m)
-            val iw = max(1, d.intrinsicWidth).toFloat()
-            val ih = max(1, d.intrinsicHeight).toFloat()
+            val odd = animRot == 90 || animRot == 270
+            val iw0 = max(1, d.intrinsicWidth).toFloat()
+            val ih0 = max(1, d.intrinsicHeight).toFloat()
+            val iw = if (odd) ih0 else iw0
+            val ih = if (odd) iw0 else ih0
             val sc = max(rw / iw, rh / ih)
             val dw = iw * sc
             val dh = ih * sc
             val left = -w * m - (dw - rw) * fx + ex * amp
             val top = -h * m - (dh - rh) * fy + ey * amp * 0.6f
-            d.setBounds(left.toInt(), top.toInt(), (left + dw).toInt(), (top + dh).toInt())
-            d.draw(c)
+            if (animRot == 0) {
+                d.setBounds(left.toInt(), top.toInt(), (left + dw).toInt(), (top + dh).toInt())
+                d.draw(c)
+            } else {
+                val bw = iw0 * sc
+                val bh = ih0 * sc
+                c.save()
+                c.translate(left + dw / 2f, top + dh / 2f)
+                c.rotate(animRot.toFloat())
+                d.setBounds((-bw / 2f).toInt(), (-bh / 2f).toInt(), (bw / 2f).toInt(), (bh / 2f).toInt())
+                d.draw(c)
+                c.restore()
+            }
         }
 
         private fun drawLight(c: Canvas, ex: Float, ey: Float) {

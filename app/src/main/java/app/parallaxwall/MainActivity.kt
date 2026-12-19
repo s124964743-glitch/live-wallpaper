@@ -265,6 +265,20 @@ fun Home() {
                     enabled = !busy,
                     modifier = Modifier.fillMaxWidth()
                 ) { Text("從檔案選擇") }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(
+                        onClick = { current?.let { store.rotate(it.id, -90); refresh() } },
+                        enabled = current != null,
+                        modifier = Modifier.weight(1f),
+                        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 4.dp)
+                    ) { Text("↺ 左轉90°", fontSize = 12.sp) }
+                    OutlinedButton(
+                        onClick = { current?.let { store.rotate(it.id, 90); refresh() } },
+                        enabled = current != null,
+                        modifier = Modifier.weight(1f),
+                        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 4.dp)
+                    ) { Text("右轉90° ↻", fontSize = 12.sp) }
+                }
                 Button(
                     onClick = { applyWallpaper() },
                     enabled = library.isNotEmpty(),
@@ -424,9 +438,7 @@ private fun SwitchRow(label: String, checked: Boolean, onChange: (Boolean) -> Un
 
 @Composable
 private fun Thumb(store: Store, item: Item, selected: Boolean, onClick: () -> Unit) {
-    val bmp = remember(item.id) {
-        BitmapFactory.decodeFile(store.thumbOf(item).absolutePath)?.asImageBitmap()
-    }
+    val bmp = remember(item.id, item.rot) { loadThumb(store, item) }
     val shape = RoundedCornerShape(10.dp)
     Box(
         Modifier
@@ -467,11 +479,17 @@ private fun Thumb(store: Store, item: Item, selected: Boolean, onClick: () -> Un
 }
 
 /** 預覽目前素材在 9:20.4 畫面中的裁切；拖曳可調整構圖焦點。 */
+/** 讀縮圖並套上素材的旋轉角度（順時針）。 */
+private fun loadThumb(store: Store, item: Item): androidx.compose.ui.graphics.ImageBitmap? {
+    val b = BitmapFactory.decodeFile(store.thumbOf(item).absolutePath) ?: return null
+    if (item.rot % 360 == 0) return b.asImageBitmap()
+    val mx = android.graphics.Matrix().apply { postRotate(item.rot.toFloat()) }
+    return android.graphics.Bitmap.createBitmap(b, 0, 0, b.width, b.height, mx, true).asImageBitmap()
+}
+
 @Composable
 private fun FocusPreview(store: Store, item: Item?, modifier: Modifier, onCommit: (Float, Float) -> Unit) {
-    val bmp = remember(item?.id) {
-        item?.let { BitmapFactory.decodeFile(store.thumbOf(it).absolutePath)?.asImageBitmap() }
-    }
+    val bmp = remember(item?.id, item?.rot) { item?.let { loadThumb(store, it) } }
     var fx by remember(item?.id, item?.fx) { mutableFloatStateOf(item?.fx ?: 0.5f) }
     var fy by remember(item?.id, item?.fy) { mutableFloatStateOf(item?.fy ?: 0.5f) }
     var size by remember { mutableStateOf(IntSize.Zero) }

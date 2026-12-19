@@ -22,18 +22,21 @@ object Scene {
     const val COLS = 24
     const val ROWS = 48
 
-    fun build(file: File, surfW: Int, surfH: Int, fx: Float, fy: Float): SceneData {
+    fun build(file: File, surfW: Int, surfH: Int, fx: Float, fy: Float, rot: Int = 0): SceneData {
         val rw = max(2, (surfW * (1f + 2f * MARGIN)).roundToInt())
         val rh = max(2, (surfH * (1f + 2f * MARGIN)).roundToInt())
 
         // 1) 直接解碼成接近目標尺寸，避免大圖吃記憶體
-        val decoded = ImageDecoder.decodeBitmap(
+        val decoded0 = ImageDecoder.decodeBitmap(
             ImageDecoder.createSource(file),
             ImageDecoder.OnHeaderDecodedListener { dec, info, _ ->
                 val sw0 = info.size.width
                 val sh0 = info.size.height
                 dec.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
-                val sc = max(rw.toFloat() / sw0, rh.toFloat() / sh0)
+                val odd = rot == 90 || rot == 270
+                val ew = if (odd) sh0 else sw0
+                val eh = if (odd) sw0 else sh0
+                val sc = max(rw.toFloat() / ew, rh.toFloat() / eh)
                 if (sc < 1f) {
                     dec.setTargetSize(
                         max(1, (sw0 * sc).roundToInt()),
@@ -42,6 +45,13 @@ object Scene {
                 }
             }
         )
+
+        val decoded = if (rot % 360 != 0) {
+            val m = android.graphics.Matrix().apply { postRotate(rot.toFloat()) }
+            val r = Bitmap.createBitmap(decoded0, 0, 0, decoded0.width, decoded0.height, m, true)
+            if (r !== decoded0) decoded0.recycle()
+            r
+        } else decoded0
 
         // 2) 依焦點裁成與目標相同的長寬比（比例不符時 = 置中填滿裁切）
         val a = rw.toFloat() / rh

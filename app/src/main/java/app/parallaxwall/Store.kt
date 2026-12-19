@@ -15,6 +15,7 @@ data class Item(
     val fy: Float = 0.5f,
     val w: Int = 0,
     val h: Int = 0,
+    val rot: Int = 0,     // 順時針旋轉角度：0 / 90 / 180 / 270
 )
 
 data class Settings(
@@ -104,6 +105,7 @@ class Store(ctx: Context) {
                     fy = o.optDouble("fy", 0.5).toFloat(),
                     w = o.optInt("w"),
                     h = o.optInt("h"),
+                    rot = ((o.optInt("rot") % 360) + 360) % 360,
                 )
             )
         }
@@ -123,6 +125,7 @@ class Store(ctx: Context) {
                     .put("fy", it.fy.toDouble())
                     .put("w", it.w)
                     .put("h", it.h)
+                    .put("rot", it.rot)
             )
         }
         return arr.toString()
@@ -173,6 +176,24 @@ class Store(ctx: Context) {
 
     fun updateFocus(id: String, fx: Float, fy: Float) {
         val list = items().map { if (it.id == id) it.copy(fx = fx, fy = fy) else it }
+        sp.edit().putString("items", toJson(list)).apply()
+    }
+
+    /** 把素材順時針轉 [delta] 度（-90 = 向左、+90 = 向右），構圖焦點一併換算到轉後的畫面。 */
+    fun rotate(id: String, delta: Int) {
+        val list = items().map {
+            if (it.id != id) it else {
+                val d = ((delta % 360) + 360) % 360
+                var fx = it.fx
+                var fy = it.fy
+                when (d) {
+                    90 -> { val nx = 1f - fy; val ny = fx; fx = nx; fy = ny }
+                    270 -> { val nx = fy; val ny = 1f - fx; fx = nx; fy = ny }
+                    180 -> { fx = 1f - fx; fy = 1f - fy }
+                }
+                it.copy(rot = (it.rot + d) % 360, fx = fx, fy = fy)
+            }
+        }
         sp.edit().putString("items", toJson(list)).apply()
     }
 

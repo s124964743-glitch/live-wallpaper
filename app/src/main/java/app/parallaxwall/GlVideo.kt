@@ -32,6 +32,7 @@ class GlVideo(
     private val height: Int,
     private val focusX: Float,
     private val focusY: Float,
+    private val rot: Int,
     private val onReady: (Surface) -> Unit,
     private val onFail: (String) -> Unit,
 ) {
@@ -189,26 +190,58 @@ class GlVideo(
         GLES20.glTexParameteri(target, GLES20.GL_TEXTURE_WRAP_T, GLES20.GL_CLAMP_TO_EDGE)
     }
 
-    /** 依影片長寬比做「填滿裁切」，焦點來自素材的構圖設定。 */
+    /** 依影片長寬比做「填滿裁切」，焦點來自素材的構圖設定；[rot] 為順時針旋轉角度。 */
     private fun rebuildVideoVerts() {
+        val odd = rot == 90 || rot == 270
+        // 焦點是以「轉後畫面」定義的，換算回影片本身的座標（y 向下）
+        val cfx: Float
+        val cfy: Float
+        when (rot) {
+            90 -> { cfx = focusY; cfy = 1f - focusX }
+            270 -> { cfx = 1f - focusY; cfy = focusX }
+            180 -> { cfx = 1f - focusX; cfy = 1f - focusY }
+            else -> { cfx = focusX; cfy = focusY }
+        }
         var u0 = 0f
         var u1 = 1f
         var v0 = 0f
         var v1 = 1f
         if (vidW > 0 && vidH > 0) {
             val va = vidW.toFloat() / vidH
-            val a = width.toFloat() / height
+            val sa = width.toFloat() / height
+            val a = if (odd) 1f / sa else sa
             if (va > a) {
                 val frac = a / va
-                u0 = (1f - frac) * focusX.coerceIn(0f, 1f)
+                u0 = (1f - frac) * cfx.coerceIn(0f, 1f)
                 u1 = u0 + frac
             } else {
                 val frac = va / a
-                v1 = 1f - (1f - frac) * focusY.coerceIn(0f, 1f)
+                v1 = 1f - (1f - frac) * cfy.coerceIn(0f, 1f)
                 v0 = v1 - frac
             }
         }
-        fillBuffer(videoVerts, -1f, -1f, 1f, 1f, u0, v0, u1, v1)
+        // 螢幕四角 (sx, sy)（sy=1 為上）對應到影片內容座標 (cx, cy)（cy=1 為上）
+        fun uv(sx: Float, sy: Float): Pair<Float, Float> {
+            val (cx, cy) = when (rot) {
+                90 -> (1f - sy) to sx
+                270 -> sy to (1f - sx)
+                180 -> (1f - sx) to (1f - sy)
+                else -> sx to sy
+            }
+            return (u0 + (u1 - u0) * cx) to (v0 + (v1 - v0) * cy)
+        }
+        val bl = uv(0f, 0f)
+        val br = uv(1f, 0f)
+        val tl = uv(0f, 1f)
+        val tr = uv(1f, 1f)
+        videoVerts.position(0)
+        videoVerts.put(floatArrayOf(
+            -1f, -1f, bl.first, bl.second,
+            1f, -1f, br.first, br.second,
+            -1f, 1f, tl.first, tl.second,
+            1f, 1f, tr.first, tr.second,
+        ))
+        videoVerts.position(0)
     }
 
     // ───────────── 繪製 ─────────────
